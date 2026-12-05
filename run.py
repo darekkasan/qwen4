@@ -1,12 +1,11 @@
 # Run interface for Cog
 # https://cog.run/python
 
-import asyncio
 import json
 import os
 import shlex
 import subprocess
-import threading
+import sys
 import time
 
 import httpx
@@ -19,42 +18,11 @@ MODEL = os.environ.get("QWEN4_MODEL", "/src/weights")
 #   --kv-cache-dtype nvfp4 --attention-config.indexer_kv_dtype fp8
 VLLM_ARGS = os.environ.get("VLLM_ARGS", "")
 BASE_URL = "http://127.0.0.1:8000"
-VLLM_LOG = "/tmp/vllm.log"
-
-# setup() does not block on boot: coglet does not surface setup stdout, so boot
-# progress is streamed from run() instead (visible on the prediction page).
-_boot_proc = None
-_ready = threading.Event()
-
-
-def _log_tail(lines: int = 8, chars: int = 2000) -> str:
-    try:
-        with open(VLLM_LOG, "rb") as f:
-            data = f.read()[-chars:].decode(errors="replace")
-        return "\n".join(data.splitlines()[-lines:])
-    except OSError:
-        return "(no vllm.log)"
-
-
-def _boot_state() -> str:
-    """ready | dead | waiting"""
-    if _ready.is_set():
-        return "ready"
-    try:
-        if httpx.get(f"{BASE_URL}/health", timeout=2).status_code == 200:
-            _ready.set()
-            return "ready"
-    except Exception:
-        pass
-    if _boot_proc is not None and _boot_proc.poll() is not None:
-        return "dead"
-    return "waiting"
 
 
 class Runner(BaseRunner):
     def setup(self) -> None:
-        """Launch vllm; boot progress is streamed from run()."""
-        global _boot_proc
+        """Load the model into memory to make running multiple requests efficient"""
         if not os.path.isdir(MODEL) or not os.listdir(MODEL):
             src = sorted(os.listdir("/src")) if os.path.isdir("/src") else []
             raise RuntimeError(
@@ -75,13 +43,38 @@ class Runner(BaseRunner):
         print("launching:", " ".join(cmd), flush=True)
 
         # vllm logs heavily; a dead stdout pipe would block it, so log to a file
-        with open(VLLM_LOG, "ab", buffering=0) as log:
-            _boot_proc = subprocess.Popen(
+        with open("/tmp/vllm.log", "ab", buffering=0) as log:
+            proc = subprocess.Popen(
                 cmd,
                 env=dict(os.environ, HF_HUB_ENABLE_HF_TRANSFER="1"),
                 stdout=log,
                 stderr=log,
             )
+
+        def log_tail(n=6000):
+            try:
+                with open("/tmp/vllm.log", "rb") as f:
+                    return f.read()[-n:].decode(errors="replace")
+            except OSError:
+                return "(no vllm.log)"
+
+        deadline = time.time() + 45 * 60
+        while time.time() < deadline:
+            code = proc.poll()
+            if code is not None:
+                raise RuntimeError(
+                    f"vllm exited with code {code} during startup.\nLog tail:\n{log_tail()}"
+                )
+            try:
+                if httpx.get(f"{BASE_URL}/health", timeout=2).status_code == 200:
+                    print("vllm ready", flush=True)
+                    return
+            except Exception:
+                pass
+            time.sleep(5)
+        raise RuntimeError(
+            f"vllm not ready within 45 minutes.\nLog tail:\n{log_tail()}"
+        )
 
     @streaming
     @concurrent(max=8)
@@ -99,27 +92,6 @@ class Runner(BaseRunner):
         top_p: float = Input(default=0.95, ge=0.0, le=1.0),
     ) -> AsyncConcatenateIterator[str]:
         """Run the model on a single input"""
-
-        # wait for boot, streaming progress so it is visible on the prediction page
-        start = time.time()
-        while (state := _boot_state()) != "ready":
-            elapsed = int(time.time() - start)
-            if state == "dead":
-                raise RuntimeError(
-                    f"vllm exited during boot (code {_boot_proc.returncode}).\n"
-                    f"vllm.log tail:\n{_log_tail()}"
-                )
-            if elapsed > 45 * 60:
-                raise RuntimeError(
-                    f"vllm not ready within 45 minutes.\nvllm.log tail:\n{_log_tail()}"
-                )
-            yield (
-                f"[boot {elapsed}s] waiting for vllm "
-                f"(alive={_boot_proc is not None and _boot_proc.poll() is None})\n"
-                f"{_log_tail(lines=4)}\n\n"
-            )
-            await asyncio.sleep(15)
-
         messages = [{"role": "user", "content": prompt}]
         if system_prompt:
             messages.insert(0, {"role": "system", "content": system_prompt})
