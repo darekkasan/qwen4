@@ -23,6 +23,12 @@ BASE_URL = "http://127.0.0.1:8000"
 class Runner(BaseRunner):
     def setup(self) -> None:
         """Load the model into memory to make running multiple requests efficient"""
+        if not os.path.isdir(MODEL) or not os.listdir(MODEL):
+            src = sorted(os.listdir("/src")) if os.path.isdir("/src") else []
+            raise RuntimeError(
+                f"weights dir {MODEL!r} missing or empty; /src contains: {src}"
+            )
+
         cmd = [
             "vllm", "serve", MODEL,
             "--host", "127.0.0.1",
@@ -34,15 +40,29 @@ class Runner(BaseRunner):
         ] + shlex.split(VLLM_ARGS)
         print("launching:", " ".join(cmd), flush=True)
 
-        subprocess.Popen(
-            cmd,
-            env=dict(os.environ, HF_HUB_ENABLE_HF_TRANSFER="1"),
-            stdout=sys.stdout,
-            stderr=sys.stderr,
-        )
+        # vllm logs heavily; a dead stdout pipe would block it, so log to a file
+        with open("/tmp/vllm.log", "ab", buffering=0) as log:
+            proc = subprocess.Popen(
+                cmd,
+                env=dict(os.environ, HF_HUB_ENABLE_HF_TRANSFER="1"),
+                stdout=log,
+                stderr=log,
+            )
+
+        def log_tail(n=6000):
+            try:
+                with open("/tmp/vllm.log", "rb") as f:
+                    return f.read()[-n:].decode(errors="replace")
+            except OSError:
+                return "(no vllm.log)"
 
         deadline = time.time() + 45 * 60
         while time.time() < deadline:
+            code = proc.poll()
+            if code is not None:
+                raise RuntimeError(
+                    f"vllm exited with code {code} during startup.\nLog tail:\n{log_tail()}"
+                )
             try:
                 if httpx.get(f"{BASE_URL}/health", timeout=2).status_code == 200:
                     print("vllm ready", flush=True)
@@ -50,7 +70,9 @@ class Runner(BaseRunner):
             except Exception:
                 pass
             time.sleep(5)
-        raise RuntimeError("vllm did not become ready within 45 minutes")
+        raise RuntimeError(
+            f"vllm not ready within 45 minutes.\nLog tail:\n{log_tail()}"
+        )
 
     @streaming
     @concurrent(max=8)
