@@ -1,0 +1,12 @@
+build:
+  gpu: true
+  cuda: "12.8"
+  python_version: "3.12"
+  system_packages:
+    - "git"
+  run:
+    # --ignore-installed: vllm brings its own torch, cog base image ships another
+    - pip install --no-cache-dir --ignore-installed vllm==0.34.0 hf_transfer httpx
+
+image: "r8.im/darekkasan/qwen4"
+run: "predict.py:Runner"
