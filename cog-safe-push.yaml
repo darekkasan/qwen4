@@ -1,0 +1,13 @@
+# cog-safe-push config: https://github.com/replicate/cog-safe-push
+# This is the model that the deployment will use
+model: darekkasan/qwen4
+
+# A private model to run the test against before pushing
+# (create at replicate.com/create; cog-safe-push also auto-creates it)
+test_model: darekkasan/qwen4-test
+test_hardware: gpu-h100
+
+predict:
+  # cold boot downloads ~60GB of FP8 weights before the first prediction
+  compare_outputs: false
+  predict_timeout: 3600
