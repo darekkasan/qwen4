@@ -1,3 +1,6 @@
+# Run interface for Cog
+# https://cog.run/python
+
 import json
 import os
 import shlex
@@ -9,17 +12,18 @@ import httpx
 from cog import AsyncConcatenateIterator, BaseRunner, Input, concurrent, streaming
 
 MODEL = os.environ.get("QWEN4_MODEL", "Qwen/Qwen4-35B-A3B-FP8")
-# Extra `vllm serve` flags, e.g. on Blackwell: --kv-cache-dtype nvfp4 --attention-config.indexer_kv_dtype fp8
+# Extra `vllm serve` flags, e.g. on Blackwell:
+#   --kv-cache-dtype nvfp4 --attention-config.indexer_kv_dtype fp8
 VLLM_ARGS = os.environ.get("VLLM_ARGS", "")
 BASE_URL = "http://127.0.0.1:8000"
-STARTUP_TIMEOUT = 45 * 60
 
-# shortcut: weights are downloaded from HF on every cold boot (~60GB FP8).
+# shortcut: the ~60GB FP8 checkpoint is re-downloaded on every cold boot.
 # Upgrade path: cog managed weights (docs/deploy.md) once boot time hurts.
 
 
 class Runner(BaseRunner):
     def setup(self) -> None:
+        """Load the model into memory to make running multiple requests efficient"""
         cmd = [
             "vllm", "serve", MODEL,
             "--host", "127.0.0.1",
@@ -30,6 +34,7 @@ class Runner(BaseRunner):
             "--max-model-len", "auto",
         ] + shlex.split(VLLM_ARGS)
         print("launching:", " ".join(cmd), flush=True)
+
         subprocess.Popen(
             cmd,
             env=dict(os.environ, HF_HUB_ENABLE_HF_TRANSFER="1"),
@@ -37,7 +42,7 @@ class Runner(BaseRunner):
             stderr=sys.stderr,
         )
 
-        deadline = time.time() + STARTUP_TIMEOUT
+        deadline = time.time() + 45 * 60
         while time.time() < deadline:
             try:
                 if httpx.get(f"{BASE_URL}/health", timeout=2).status_code == 200:
@@ -46,7 +51,7 @@ class Runner(BaseRunner):
             except Exception:
                 pass
             time.sleep(5)
-        raise RuntimeError(f"vllm did not become ready within {STARTUP_TIMEOUT}s")
+        raise RuntimeError("vllm did not become ready within 45 minutes")
 
     @streaming
     @concurrent(max=8)
@@ -56,13 +61,14 @@ class Runner(BaseRunner):
         system_prompt: str = Input(default="", description="Optional system prompt."),
         reasoning_effort: str = Input(
             default="high",
-            choices=["xhigh", "high", "low", "none"],
             description="Thinking budget. 'none' disables thinking.",
+            choices=["xhigh", "high", "low", "none"],
         ),
         max_tokens: int = Input(default=4096, ge=1, le=32768),
         temperature: float = Input(default=1.0, ge=0.0, le=2.0),
         top_p: float = Input(default=0.95, ge=0.0, le=1.0),
     ) -> AsyncConcatenateIterator[str]:
+        """Run the model on a single input"""
         messages = [{"role": "user", "content": prompt}]
         if system_prompt:
             messages.insert(0, {"role": "system", "content": system_prompt})
@@ -83,7 +89,8 @@ class Runner(BaseRunner):
                 "POST", f"{BASE_URL}/v1/chat/completions", json=payload
             ) as res:
                 if res.status_code != 200:
-                    raise RuntimeError(f"vllm error {res.status_code}: {(await res.aread()).decode()}")
+                    body = (await res.aread()).decode()
+                    raise RuntimeError(f"vllm error {res.status_code}: {body}")
                 async for line in res.aiter_lines():
                     if not line.startswith("data: "):
                         continue
@@ -91,7 +98,7 @@ class Runner(BaseRunner):
                     if data == "[DONE]":
                         break
                     delta = json.loads(data)["choices"][0]["delta"]
-                    # qwen4 reasoning parser puts thinking in reasoning_content
+                    # the qwen4 reasoning parser puts thinking in reasoning_content
                     for key in ("reasoning_content", "content"):
                         chunk = delta.get(key)
                         if chunk:

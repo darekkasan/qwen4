@@ -1,12 +1,31 @@
-build:
-  gpu: true
-  cuda: "12.8"
-  python_version: "3.12"
-  system_packages:
-    - "git"
-  run:
-    # --ignore-installed: vllm brings its own torch, cog base image ships another
-    - pip install --no-cache-dir --ignore-installed vllm==0.34.0 hf_transfer httpx
+# Configuration for Cog ⚙️
+# Reference: https://cog.run/yaml
 
+build:
+  # set to true if your model requires a GPU
+  gpu: true
+
+  # a list of ubuntu apt packages to install
+  # system_packages:
+  #   - "libgl1"
+  #   - "libglib2.0-0"
+
+  # python version in the form '3.11' or '3.11.4'
+  python_version: "3.12"
+
+  # vllm 0.34 pins torch 2.14.0, which needs CUDA >= 12.8
+  cuda: "12.8"
+
+  # path to a Python requirements.txt file
+  python_requirements: requirements.txt
+
+  # commands run after the environment is setup
+  # run:
+  #   - "echo env is ready!"
+  #   - "echo another command if needed"
+
+# run.py defines how runs are handled by your model
+run: "run.py:Runner"
+
+# push target used by `cog push` with no argument
 image: "r8.im/darekkasan/qwen4"
-run: "predict.py:Runner"
