@@ -20,6 +20,8 @@ jobs:
     # have enough disk space. If you need more space you can set up a
     # bigger runner on GitHub.
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       # This action cleans up disk space to make more room for your
@@ -50,26 +52,24 @@ jobs:
           REPLICATE_CLI_AUTH_TOKEN: ${{ secrets.REPLICATE_CLI_AUTH_TOKEN }}
         run: printf '%s' "$REPLICATE_CLI_AUTH_TOKEN" | cog login --token-stdin
 
-      # Managed weights: imports skip if weights.lock is ready in the registry.
-      - name: Download weights.lock (if previously imported)
-        uses: actions/download-artifact@v4
-        with:
-          name: weights-lock
-          path: .
-        continue-on-error: true
-
+      # Managed weights: imports skip when the committed weights.lock matches
+      # and the layers are already in the registry.
       - name: Import managed weights
         run: cog weights import
+
+      # Persist weights.lock in the repo: download-artifact@v4 can only fetch
+      # artifacts from the same run, so an artifact round-trip fails every run.
+      - name: Commit weights.lock
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add weights.lock
+          git commit -m "update weights.lock [skip ci]" || echo "weights.lock unchanged"
+          git push
 
       # the 60GB weight cache is not needed for the image build
       - name: Free disk for image build
         run: rm -rf ~/.cache/cog && df -h /
-
-      - name: Upload weights.lock
-        uses: actions/upload-artifact@v4
-        with:
-          name: weights-lock
-          path: weights.lock
 
       # If you trigger the workflow manually, you can specify the model name.
       # If you leave it blank (or if the workflow is triggered by a push), the
