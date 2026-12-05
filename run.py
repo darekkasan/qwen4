@@ -37,6 +37,8 @@ class Runner(BaseRunner):
             "--trust-remote-code",
             "--enable-prefix-caching",
             "--max-model-len", "auto",
+            # recipe: speeds up startup on NVIDIA; remove for best prefill speed
+            "--disable-flashinfer-autotune",
         ] + shlex.split(VLLM_ARGS)
         print("launching:", " ".join(cmd), flush=True)
 
