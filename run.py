@@ -11,14 +11,13 @@ import time
 import httpx
 from cog import AsyncConcatenateIterator, BaseRunner, Input, concurrent, streaming
 
-MODEL = os.environ.get("QWEN4_MODEL", "Qwen/Qwen4-35B-A3B-FP8")
+# Weights are managed by cog (see `weights` in cog.yaml): Replicate mounts them
+# at /src/weights at boot. Override with a HF repo id to fall back to downloading.
+MODEL = os.environ.get("QWEN4_MODEL", "/src/weights")
 # Extra `vllm serve` flags, e.g. on Blackwell:
 #   --kv-cache-dtype nvfp4 --attention-config.indexer_kv_dtype fp8
 VLLM_ARGS = os.environ.get("VLLM_ARGS", "")
 BASE_URL = "http://127.0.0.1:8000"
-
-# shortcut: the ~60GB FP8 checkpoint is re-downloaded on every cold boot.
-# Upgrade path: cog managed weights (docs/deploy.md) once boot time hurts.
 
 
 class Runner(BaseRunner):

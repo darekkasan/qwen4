@@ -8,6 +8,10 @@ test_model: darekkasan/qwen4-test
 test_hardware: gpu-h100
 
 predict:
-  # cold boot downloads ~60GB of FP8 weights before the first prediction
+  # explicit test inputs: fixed values avoid AI input generation (no Anthropic key
+  # needed); omitted output checker = just verify the prediction doesn't throw
   compare_outputs: false
-  predict_timeout: 3600
+  predict_timeout: 3600  # cold boot pulls ~60GB of weights before first prediction
+  test_cases:
+    - inputs:
+        prompt: "hello"

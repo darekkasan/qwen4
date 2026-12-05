@@ -43,7 +43,9 @@ jobs:
 
     - name: Push selected models
       env:
-        ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        # ANTHROPIC_API_KEY is not needed: cog-safe-push.yaml pins explicit
+        # test inputs, disables output comparison, and leaves fuzzing off
+        # (no fuzz stanza -> fuzz-iterations=0).
         REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
       run: |
         cog-safe-push ${{ inputs.model }}

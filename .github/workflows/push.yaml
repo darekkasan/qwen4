@@ -50,6 +50,27 @@ jobs:
           REPLICATE_CLI_AUTH_TOKEN: ${{ secrets.REPLICATE_CLI_AUTH_TOKEN }}
         run: printf '%s' "$REPLICATE_CLI_AUTH_TOKEN" | cog login --token-stdin
 
+      # Managed weights: imports skip if weights.lock is ready in the registry.
+      - name: Download weights.lock (if previously imported)
+        uses: actions/download-artifact@v4
+        with:
+          name: weights-lock
+          path: .
+        continue-on-error: true
+
+      - name: Import managed weights
+        run: cog weights import
+
+      # the 60GB weight cache is not needed for the image build
+      - name: Free disk for image build
+        run: rm -rf ~/.cache/cog && df -h /
+
+      - name: Upload weights.lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: weights-lock
+          path: weights.lock
+
       # If you trigger the workflow manually, you can specify the model name.
       # If you leave it blank (or if the workflow is triggered by a push), the
       # model name will be derived from the `image` value in cog.yaml.
