@@ -1,10 +1,10 @@
 # cog-safe-push config: https://github.com/replicate/cog-safe-push
 # This is the model that the deployment will use
-model: darekkasan/qwen4
+model: socchan-proxy-2/qwen4-35b-a3b-fp8
 
 # A private model to run the test against before pushing
-# (create at replicate.com/create; cog-safe-push also auto-creates it)
-test_model: darekkasan/qwen4-test
+# (created automatically if it doesn't exist)
+test_model: socchan-proxy-2/qwen4-35b-a3b-fp8-test
 test_hardware: gpu-h100
 
 predict:

@@ -30,7 +30,7 @@ run: "run.py:Runner"
 # Managed weights: `cog weights import` downloads from HF once, packages the
 # files as OCI layers, and pushes them to the registry resolved from `model`.
 # At deploy time Replicate mounts them at `target` — no HF download on cold boot.
-model: "r8.im/darekkasan/qwen4"
+model: "r8.im/socchan-proxy-2/qwen4-35b-a3b-fp8"
 
 weights:
   - name: qwen4

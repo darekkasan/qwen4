@@ -16,7 +16,8 @@ at `/src/weights` at boot — no HF download on cold boot.
 ## One-time setup
 
 1. Create the model page first — `cog push` does not create it: https://replicate.com/create
-   - owner `darekkasan`, name `qwen4`, private is fine.
+   - owner **socchan-proxy-2**, name **qwen4-35b-a3b-fp8**, private is fine.
+   - The CLI/API token secrets must belong to (or have write access to) that account.
    - Hardware: **H100** (80GB). FP8 weights take ~40GB VRAM + ~20GB host RAM for the n-gram table.
 2. Add the token as a repo secret (paste at the prompt, not echoed):
 
@@ -38,17 +39,17 @@ Or pass a different target: `gh workflow run "Push to Replicate" -R darekkasan/q
 ## Safe push (test predictions before publish)
 
 ```bash
-gh workflow run cog-safe-push -R darekkasan/qwen4 -f model=darekkasan/qwen4
+gh workflow run cog-safe-push -R darekkasan/qwen4 -f model=socchan-proxy-2/qwen4-35b-a3b-fp8
 ```
 
-Runs one fixed-input test prediction against `darekkasan/qwen4-test`, then pushes.
+Runs one fixed-input test prediction against `socchan-proxy-2/qwen4-35b-a3b-fp8-test`, then pushes.
 No Anthropic key needed (fuzzing off in `cog-safe-push.yaml`). Needs `REPLICATE_API_TOKEN`
 and `COG_TOKEN` secrets (the CLI token value is the same as `REPLICATE_CLI_AUTH_TOKEN`).
 
 ## Run it
 
 ```bash
-replicate run darekkasan/qwen4 -i prompt="hello"
+replicate run socchan-proxy-2/qwen4-35b-a3b-fp8 -i prompt="hello"
 ```
 
 ## Optional overrides
